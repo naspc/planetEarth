@@ -2,43 +2,160 @@ html, body {
   margin: 0;
   height: 100%;
   width: 100%;
+  overflow: hidden;
+  background: #000;
+  font-family: ui-sans-serif, -apple-system, 'Helvetica Neue', sans-serif;
 }
 
 #display-canvas {
   width: 100%;
   height: 100%;
   display: block;
+  cursor: grab;
+  touch-action: none;
 }
 
+#display-canvas:active {
+  cursor: grabbing;
+}
 
+/* ── Loading screen ───────────────────────────────────────────────────── */
 #loading-screen {
-  background: linear-gradient(to bottom right, #0a0a0a, #1a1a1a);
-}
-
-#enter-btn:hover {
-  background: #ffffff15;
-  transform: translateY(-2px);
-}
-
-#enter-btn:active {
-  transform: translateY(1px);
+  background: radial-gradient(ellipse at center, #10131a 0%, #050608 70%);
+  transition: opacity 1s ease;
 }
 
 #type-container {
   text-shadow: 0 0 10px rgba(255, 255, 255, 0.1);
 }
 
-/* Add this to your CSS */
-.country-marker {
-  transition: all 0.3s ease;
-  cursor: pointer;
-  color: white;
-  background-color: white;
-  background: white;
+#loading-screen button:not(:disabled):hover {
+  background: #ffffff15;
+  transform: translateY(-2px);
 }
 
-.country-marker:hover {
-  filter: brightness(1.2);
-  transform: scale(1.2);
+#loading-screen button:active {
+  transform: translateY(1px);
+}
 
+/* ── Hover tooltip ────────────────────────────────────────────────────── */
+#tooltip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  padding: 8px 12px;
+  background: rgba(8, 12, 20, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  color: #eef3ff;
+  font-size: 13px;
+  line-height: 1.35;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  z-index: 10;
+  white-space: nowrap;
+}
+
+#tooltip.visible {
+  opacity: 1;
+}
+
+#tooltip strong {
+  display: block;
+  font-weight: 600;
+}
+
+#tooltip span {
+  color: #9fb3d1;
+}
+
+/* ── Selected-country panel ───────────────────────────────────────────── */
+#info-panel {
+  position: fixed;
+  left: 28px;
+  bottom: 28px;
+  width: 280px;
+  padding: 18px 20px;
+  background: rgba(8, 12, 20, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  color: #eef3ff;
+  opacity: 0;
+  transform: translateY(12px);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+  pointer-events: none;
+  z-index: 10;
+}
+
+#info-panel.visible {
+  opacity: 1;
+  transform: none;
+}
+
+#info-panel .label {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #8ea3c4;
+}
+
+#info-panel h2 {
+  margin: 6px 0 2px;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+#info-panel .pop {
+  font-size: 15px;
+  color: #ffd166;
+}
+
+#info-panel .bar {
+  margin: 12px 0 8px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+#info-panel .bar span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #4fe3ff, #ffd166, #ff5d73);
+}
+
+#info-panel .meta {
+  font-size: 12px;
+  color: #9fb3d1;
+}
+
+#info-panel .close {
+  margin-top: 10px;
+  font-size: 11px;
+  color: #5f708c;
+}
+
+/* ── First-run hint ───────────────────────────────────────────────────── */
+#hint {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: rgba(220, 230, 255, 0.6);
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 1.2s ease;
+  pointer-events: none;
+  z-index: 5;
+}
+
+#hint.visible {
+  opacity: 1;
 }

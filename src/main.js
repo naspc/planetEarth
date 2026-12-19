@@ -1,287 +1,232 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import * as TWEEN from '@tweenjs/tween.js';
-import getStarfield from './stars.js';
+import { createEarth } from './earth.js';
+import getStarfield, { createSun } from './stars.js';
+import { createMarkers, formatPopulation } from './markers.js';
 
 // ============================================================================
-// IMAGE PATHS (relative to index.html)
+// RENDERER, SCENE, CAMERA
 // ============================================================================
-const WorldMap = 'img/earth.jpg';
-const EarthNormalMap = 'img/earthNightt.jpg';
-const SpecMap = 'img/earthSpec.jpg';
-
-// ============================================================================
-// COUNTRY MARKERS – FIXED
-// ============================================================================
-const countryMarkers = [];
-const raycaster = new THREE.Raycaster();
-const mouse = new THREE.Vector2();
-let hoveredCountry = null;
-let mouseClientX = 0, mouseClientY = 0;
-
-const tooltip = document.createElement('div');
-tooltip.style = `
-    position: fixed;
-    padding: 8px;
-    background: rgba(0,0,0,0.7);
-    color: white;
-    border-radius: 4px;
-    pointer-events: none;
-    display: none;
-    z-index: 1000;
-`;
-document.body.appendChild(tooltip);
-
-window.addEventListener('mousemove', (event) => {
-    mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
-    mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
-    mouseClientX = event.clientX;
-    mouseClientY = event.clientY;
-});
-
-async function createCountryMarkers() {
-    try {
-        const response = await fetch('https://restcountries.com/v3.1/all');
-        const countries = await response.json();
-
-        const specificLocations = [
-            { name: "Havana, Cuba", lat: 23.1136, lng: -82.3666, population: "2.1M" },
-            { name: "Portland, Oregon", lat: 45.5152, lng: -122.6784, population: "652K" },
-            { name: "Italy", lat: 41.8719, lng: 12.5674, population: "59.1M" },
-            { name: "Iceland", lat: 64.9631, lng: -19.0208, population: "376K" },
-            { name: "France", lat: 46.2276, lng: 2.2137, population: "67.9M" },
-            { name: "Spain", lat: 40.4637, lng: -3.7492, population: "47.4M" },
-            { name: "Switzerland", lat: 46.8182, lng: 8.2275, population: "8.7M" },
-            { name: "Gibraltar", lat: 36.1408, lng: -5.3536, population: "34K" }
-        ];
-
-        // Add specific locations (red)
-        specificLocations.forEach(location => {
-            const phi = (90 - location.lat) * Math.PI / 180;
-            const theta = (location.lng + 180) * Math.PI / 180;
-            const radius = 1.52;
-
-            const marker = new THREE.Mesh(
-                new THREE.SphereGeometry(0.025, 8, 8),
-                new THREE.MeshBasicMaterial({ color: 0xff0000, transparent: true, opacity: 0.8 })
-            );
-            marker.position.setFromSphericalCoords(radius, phi, theta);
-            marker.lookAt(0, 0, 0);
-            marker.userData = { name: location.name, population: location.population };
-            earthGroup.add(marker);
-            countryMarkers.push(marker);
-        });
-
-        // Add all countries from API (white)
-        countries.forEach(country => {
-            if (country.latlng) {
-                const lat = country.latlng[0];
-                const lng = country.latlng[1];
-                const phi = (90 - lat) * Math.PI / 180;
-                const theta = (lng + 180) * Math.PI / 180;
-                const radius = 1.52;
-
-                const marker = new THREE.Mesh(
-                    new THREE.SphereGeometry(0.025, 8, 8),
-                    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 })
-                );
-                marker.position.setFromSphericalCoords(radius, phi, theta);
-                marker.lookAt(0, 0, 0);
-                marker.userData = {
-                    name: country.name.common,
-                    population: country.population ? country.population.toLocaleString() : 'N/A'
-                };
-                earthGroup.add(marker);
-                countryMarkers.push(marker);
-            }
-        });
-
-        console.log(`✅ Created ${specificLocations.length} specific + ${countryMarkers.length - specificLocations.length} country markers`);
-    } catch (error) {
-        console.error('❌ Failed to fetch countries, using fallback:', error);
-        createTestMarkers();
-    }
-}
-
-function createTestMarkers() {
-    const testCountries = [
-        { name: 'USA', lat: 40, lng: -100 },
-        { name: 'UK', lat: 54, lng: -2 },
-        { name: 'Japan', lat: 36, lng: 138 },
-        { name: 'Australia', lat: -25, lng: 133 },
-        { name: 'Brazil', lat: -14, lng: -51 }
-    ];
-    testCountries.forEach(country => {
-        const phi = (90 - country.lat) * Math.PI / 180;
-        const theta = (country.lng + 180) * Math.PI / 180;
-        const marker = new THREE.Mesh(
-            new THREE.SphereGeometry(0.05, 8, 8),
-            new THREE.MeshBasicMaterial({ color: 0xffaa00, transparent: true, opacity: 0.9 })
-        );
-        marker.position.setFromSphericalCoords(1.52, phi, theta);
-        marker.lookAt(0, 0, 0);
-        marker.userData = { name: country.name, population: 'TEST' };
-        earthGroup.add(marker);
-        countryMarkers.push(marker);
-    });
-}
-
-// ============================================================================
-// SCENE SETUP
-// ============================================================================
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 2000);
-camera.position.z = 100;
-
 const canvas = document.getElementById('display-canvas');
-const renderer = new THREE.WebGLRenderer({ canvas: canvas || undefined, antialias: true });
-if (!canvas) document.body.appendChild(renderer.domElement);
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+// Capped at 1.5: full Retina resolution costs ~1.8x the pixels for little visible gain.
+const MAX_PIXEL_RATIO = 1.5;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(window.devicePixelRatio);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMappingExposure = 1.05;
+// outputColorSpace stays at its sRGB default (it was set to linear before, which washed out every colour)
+
+const scene = new THREE.Scene();
+
+const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.05, 2000);
+const INTRO_DISTANCE = 16;
+const VIEW_DISTANCE = 4.8;
+camera.position.set(0, 0.6, INTRO_DISTANCE);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
-controls.dampingFactor = 0.05;
-controls.autoRotate = false;
+controls.dampingFactor = 0.06;
+controls.enablePan = false;
+controls.rotateSpeed = 0.45;
+controls.zoomSpeed = 0.6;
+controls.minDistance = 2.1;
+controls.maxDistance = 20;
 
 // ============================================================================
-// EARTH GROUP
+// SUN, EARTH, STARS
 // ============================================================================
-const earthGroup = new THREE.Group();
-earthGroup.rotation.z = -23.4 * Math.PI / 180; // axial tilt
-scene.add(earthGroup);
+// Sun direction in world space. It is fixed, so the planet turns through day and night.
+const sunDir = new THREE.Vector3(-0.85, 0.22, 0.48).normalize();
 
-const earthGeometry = new THREE.SphereGeometry(1.5, 64, 64);
 const loader = new THREE.TextureLoader();
+const earth = createEarth({ loader, renderer, sunDir });
+scene.add(earth.object);
 
-// Earth material
-const earthMaterial = new THREE.MeshPhongMaterial({
-    map: loader.load(WorldMap),
-    normalMap: loader.load(EarthNormalMap),
-    specularMap: loader.load(SpecMap),
-    specular: 0x222222,
-    shininess: 5,
-    normalScale: new THREE.Vector2(0.8, 0.8)
-});
-earthMaterial.map.colorSpace = THREE.SRGBColorSpace;
-const earth = new THREE.Mesh(earthGeometry, earthMaterial);
-earthGroup.add(earth);
-
-// Night lights
-const lightMat = new THREE.MeshBasicMaterial({
-    map: loader.load(EarthNormalMap), // using night texture
-    blending: THREE.AdditiveBlending,
-    transparent: true,
-    opacity: 0.8,
-    color: 0x444444
-});
-const lightMesh = new THREE.Mesh(earthGeometry, lightMat);
-earthGroup.add(lightMesh);
-
-// Atmosphere glow
-const atmosphereGeometry = new THREE.SphereGeometry(1.52, 64, 64);
-const glowMaterial = new THREE.MeshPhongMaterial({
-    color: 0x3399ff,
-    transparent: true,
-    opacity: 0.12,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending
-});
-const glowMesh = new THREE.Mesh(atmosphereGeometry, glowMaterial);
-earthGroup.add(glowMesh);
-
-// Clouds
-const cloudsMat = new THREE.MeshStandardMaterial({
-    map: loader.load('img/cloud.jpg'),
-    transparent: true,
-    opacity: 0.7,
-    blending: THREE.AdditiveBlending,
-    alphaMap: loader.load('img/clouds.jpg'),
-    side: THREE.DoubleSide
-});
-const cloudsMesh = new THREE.Mesh(earthGeometry, cloudsMat);
-cloudsMesh.scale.setScalar(1.003);
-earthGroup.add(cloudsMesh);
-
-// ============================================================================
-// LIGHTING
-// ============================================================================
-const sunLight = new THREE.DirectionalLight(0xffeedd, 1.8);
-sunLight.position.set(-5, 3, 5);
-sunLight.castShadow = true;
-sunLight.shadow.mapSize.width = 1024;
-sunLight.shadow.mapSize.height = 1024;
-scene.add(sunLight);
-
-const ambientLight = new THREE.AmbientLight(0x404060, 0.6);
-scene.add(ambientLight);
-
-// ============================================================================
-// STARS (from stars.js)
-// ============================================================================
-const stars = getStarfield({ numStars: 5000 });
+const stars = getStarfield({ numStars: 4000, radius: 600, renderer });
 scene.add(stars);
+scene.add(createSun(sunDir, 500));
+
+
+// ============================================================================
+// POPULATION DOTS
+// ============================================================================
+const markers = createMarkers();
+earth.spin.add(markers.mesh);
+
+if (import.meta.env.DEV) window.__planet = { scene, camera, renderer, earth, markers, controls };
+
+// ============================================================================
+// UI: tooltip and info panel
+// ============================================================================
+const tooltip = document.getElementById('tooltip');
+const panel = document.getElementById('info-panel');
+const hint = document.getElementById('hint');
+
+function describe(e) {
+    const rank = e.rank ? `#${e.rank} of ${markers.rankTotal} by population` : 'Highlighted place';
+    const share = e.share >= 0.001 ? `${(e.share * 100).toFixed(1)}% of humanity` : `${(e.share * 100).toFixed(3)}% of humanity`;
+    return { rank, share };
+}
+
+function showTooltip(e) {
+    tooltip.innerHTML = `<strong>${e.name}</strong><span>${formatPopulation(e.population)} people</span>`;
+    tooltip.classList.add('visible');
+}
+
+function showPanel(e) {
+    const { rank, share } = describe(e);
+    panel.innerHTML = `
+        <div class="label">${e.favorite ? '★ ' : ''}${rank}</div>
+        <h2>${e.name}</h2>
+        <div class="pop">${formatPopulation(e.population)}</div>
+        <div class="bar"><span style="width:${Math.max(0.6, Math.min(100, e.share * 100 * 5.5))}%"></span></div>
+        <div class="meta">${share} · ${Math.abs(e.lat).toFixed(1)}°${e.lat >= 0 ? 'N' : 'S'}, ${Math.abs(e.lng).toFixed(1)}°${e.lng >= 0 ? 'E' : 'W'}</div>
+        <div class="close">Click anywhere on the globe or press Esc to close</div>`;
+    panel.classList.add('visible');
+    hint.classList.remove('visible');
+}
+
+// ============================================================================
+// INPUT
+// ============================================================================
+const pointer = { x: 0, y: 0, inside: false };
+const viewport = { width: window.innerWidth, height: window.innerHeight };
+let hovered = -1;
+let selected = -1;
+let downAt = null;
+
+canvas.addEventListener('pointermove', (ev) => {
+    pointer.x = ev.clientX;
+    pointer.y = ev.clientY;
+    pointer.inside = true;
+    tooltip.style.transform = `translate(${ev.clientX + 16}px, ${ev.clientY + 16}px)`;
+});
+canvas.addEventListener('pointerleave', () => (pointer.inside = false));
+canvas.addEventListener('pointerdown', (ev) => (downAt = { x: ev.clientX, y: ev.clientY }));
+canvas.addEventListener('pointerup', (ev) => {
+    if (!downAt) return;
+    const moved = Math.hypot(ev.clientX - downAt.x, ev.clientY - downAt.y);
+    downAt = null;
+    if (moved > 5) return; // that was a drag, not a click
+    if (hovered >= 0) select(hovered);
+    else deselect();
+});
+window.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') deselect();
+});
+
+// ============================================================================
+// CAMERA FLIGHTS
+// ============================================================================
+let flight = null;
+
+function flyTo(direction, distance, duration = 1.6) {
+    const from = camera.position.clone();
+    const fromDir = from.clone().normalize();
+    const toDir = direction.clone().normalize();
+    flight = {
+        fromDir,
+        rotation: new THREE.Quaternion().setFromUnitVectors(fromDir, toDir),
+        fromDist: from.length(),
+        toDist: distance,
+        t: 0,
+        duration,
+    };
+    controls.enabled = false;
+}
+
+const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const identity = new THREE.Quaternion();
+const stepQ = new THREE.Quaternion();
+
+function updateFlight(dt) {
+    if (!flight) return;
+    flight.t = Math.min(1, flight.t + dt / flight.duration);
+    const e = easeInOut(flight.t);
+    stepQ.slerpQuaternions(identity, flight.rotation, e);
+    camera.position
+        .copy(flight.fromDir)
+        .applyQuaternion(stepQ)
+        .multiplyScalar(THREE.MathUtils.lerp(flight.fromDist, flight.toDist, e));
+    camera.lookAt(0, 0, 0);
+    if (flight.t >= 1) {
+        flight = null;
+        controls.enabled = true;
+    }
+}
+
+function select(index) {
+    selected = index;
+    showPanel(markers.entries[index]);
+    const target = markers.worldPositionOf(index);
+    // Keep roughly the current zoom, but come in closer if we're far out.
+    flyTo(target, Math.min(camera.position.length(), 3.6), 1.4);
+}
+
+function deselect() {
+    if (selected < 0) return;
+    selected = -1;
+    panel.classList.remove('visible');
+}
+
+// Fly in from deep space once the intro screen is dismissed.
+let entered = false;
+window.addEventListener('planet:enter', () => {
+    if (entered) return;
+    entered = true;
+    flyTo(new THREE.Vector3(0.15, 0.25, 1), VIEW_DISTANCE, 3.2);
+    setTimeout(() => hint.classList.add('visible'), 3200);
+    setTimeout(() => hint.classList.remove('visible'), 11000);
+});
 
 // ============================================================================
 // ANIMATION LOOP
 // ============================================================================
-const EARTH_ROTATION_SPEED = 0.0015;
+const timer = new THREE.Timer();
+timer.connect(document);
 
-function animate() {
-    requestAnimationFrame(animate);
-    TWEEN.update();
+const BASE_SPIN = 0.05; // radians per second
+let spinSpeed = BASE_SPIN;
 
-    // Raycasting for markers
-    raycaster.setFromCamera(mouse, camera);
-    const intersects = raycaster.intersectObjects(countryMarkers);
+renderer.setAnimationLoop(() => {
+    timer.update();
+    const dt = Math.min(timer.getDelta(), 0.1);
+    const time = timer.getElapsed();
 
-    if (intersects.length > 0) {
-        if (hoveredCountry !== intersects[0].object) {
-            if (hoveredCountry) {
-                new TWEEN.Tween(hoveredCountry.scale)
-                    .to({ x: 1, y: 1, z: 1 }, 200)
-                    .start();
-            }
-            hoveredCountry = intersects[0].object;
-            new TWEEN.Tween(hoveredCountry.scale)
-                .to({ x: 1.5, y: 1.5, z: 1.5 }, 200)
-                .start();
-            tooltip.style.display = 'block';
-            tooltip.innerHTML = `<strong>${hoveredCountry.userData.name}</strong><br>Population: ${hoveredCountry.userData.population}`;
-        }
-        tooltip.style.left = mouseClientX + 15 + 'px';
-        tooltip.style.top = mouseClientY + 15 + 'px';
-    } else {
-        if (hoveredCountry) {
-            new TWEEN.Tween(hoveredCountry.scale)
-                .to({ x: 1, y: 1, z: 1 }, 200)
-                .start();
-            hoveredCountry = null;
-        }
-        tooltip.style.display = 'none';
+    // Hovering or selecting a dot eases the spin to a stop so it stays under the cursor.
+    const targetSpin = hovered >= 0 || selected >= 0 || flight ? 0 : BASE_SPIN;
+    spinSpeed += (targetSpin - spinSpeed) * (1 - Math.exp(-dt * 4));
+    earth.update(dt, spinSpeed);
+
+    stars.material.uniforms.uTime.value = time;
+    stars.rotation.y += dt * 0.002;
+
+    updateFlight(dt);
+    if (!flight) controls.update(dt);
+
+    // Picking
+    const hit = flight || !pointer.inside ? -1 : markers.pick(pointer, camera, viewport);
+    if (hit !== hovered) {
+        hovered = hit;
+        canvas.style.cursor = hovered >= 0 ? 'pointer' : 'grab';
+        if (hovered >= 0) showTooltip(markers.entries[hovered]);
+        else tooltip.classList.remove('visible');
     }
+    markers.update(dt, time, hovered, selected);
 
-    // Rotations
-    earthGroup.rotation.y += EARTH_ROTATION_SPEED;
-    cloudsMesh.rotation.y += 0.0001;
-    stars.rotation.y -= 0.0001;
-
-    controls.update();
     renderer.render(scene, camera);
-}
-
-animate();
-createCountryMarkers();
+});
 
 // ============================================================================
-// RESIZE HANDLER
+// RESIZE
 // ============================================================================
 window.addEventListener('resize', () => {
+    viewport.width = window.innerWidth;
+    viewport.height = window.innerHeight;
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
     renderer.setSize(window.innerWidth, window.innerHeight);
+    stars.material.uniforms.uPixelRatio.value = renderer.getPixelRatio();
 });

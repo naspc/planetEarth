@@ -85,16 +85,17 @@ document.addEventListener('DOMContentLoaded', () => {
         }, typingSpeed);
     }
 
+    let entered = false;
     enterButton.addEventListener('click', () => {
+        if (entered) return;
+        entered = true;
         loader.style.opacity = '0';
-        setTimeout(() => {
-            document.body.removeChild(loader);
-            // Initialize your planet visualization here
-            //initializePlanet(); 
-        }, 1000);
+        // Tells main.js to fly the camera in from deep space.
+        window.dispatchEvent(new Event('planet:enter'));
+        setTimeout(() => loader.remove(), 1000);
     });
 
-    document.addEventListener('keypress', (e) => {
+    document.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && !enterButton.disabled) {
             enterButton.click();
         }
