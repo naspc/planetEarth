@@ -159,3 +159,29 @@ html, body {
 #hint.visible {
   opacity: 1;
 }
+
+/* ── Phones ───────────────────────────────────────────────────────────── */
+@media (max-width: 600px) {
+  #hint {
+    width: calc(100vw - 32px);
+    white-space: normal;
+    text-align: center;
+    bottom: max(16px, env(safe-area-inset-bottom));
+  }
+
+  #info-panel {
+    left: 12px;
+    right: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    width: auto;
+    padding: 14px 16px;
+  }
+
+  #info-panel h2 {
+    font-size: 19px;
+  }
+
+  #loading-screen {
+    font-size: 14px;
+  }
+}

@@ -2,17 +2,30 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Earth Model</title>
-    <link rel="stylesheet" href="/src/style.css">
+    <!--
+        This page is served as-is by GitHub Pages (no build step), so three.js
+        comes from a CDN through this import map. Keep the version in step with
+        package.json. Under `npm run dev`, Vite uses node_modules instead.
+        All paths are relative so the site works under /planetEarth/.
+    -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+            }
+        }
+    </script>
+    <link rel="stylesheet" href="src/style.css">
 </head>
 <body>
     <canvas id="display-canvas"></canvas>
     <div id="tooltip"></div>
     <aside id="info-panel"></aside>
-    <div id="hint">Drag to orbit · scroll to zoom · hover a dot for its population · click to fly there</div>
-    <!-- three.js comes from node_modules through Vite (npm run dev). -->
-    <script type="module" src="/src/main.js"></script>
-    <script type="module" src="/src/load.js"></script>
+    <div id="hint">Drag to orbit · scroll or pinch to zoom · tap a dot for its population</div>
+    <script type="module" src="src/main.js"></script>
+    <script type="module" src="src/load.js"></script>
 </body>
 </html>

@@ -18,6 +18,7 @@ document.addEventListener('DOMContentLoaded', () => {
         line-height: 1.6;
         text-align: center;
         padding: 20px;
+        box-sizing: border-box;
     `;
 
     const textContainer = document.createElement('div');
@@ -25,7 +26,9 @@ document.addEventListener('DOMContentLoaded', () => {
     textContainer.style = `max-width: 800px;`;
 
     const enterButton = document.createElement('button');
-    enterButton.textContent = 'PRESS ENTER TO CONTINUE';
+    enterButton.textContent = window.matchMedia('(pointer: coarse)').matches
+        ? 'TAP TO CONTINUE'
+        : 'PRESS ENTER TO CONTINUE';
     enterButton.style = `
         opacity: 0;
         margin-top: 40px;

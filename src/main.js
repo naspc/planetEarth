@@ -20,8 +20,14 @@ renderer.toneMappingExposure = 1.05;
 const scene = new THREE.Scene();
 
 const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.05, 2000);
-const INTRO_DISTANCE = 16;
-const VIEW_DISTANCE = 4.8;
+// Distance at which the whole planet (plus a little margin) fits on screen.
+// On a tall phone the width is the limit, so the camera has to sit farther back.
+function fitDistance(margin = 1.1) {
+    const vFov = THREE.MathUtils.degToRad(camera.fov);
+    const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect);
+    return (1.5 * margin) / Math.sin(Math.min(vFov, hFov) / 2);
+}
+const INTRO_DISTANCE = Math.max(16, fitDistance() * 3);
 camera.position.set(0, 0.6, INTRO_DISTANCE);
 
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -54,7 +60,9 @@ scene.add(createSun(sunDir, 500));
 const markers = createMarkers();
 earth.spin.add(markers.mesh);
 
-if (import.meta.env.DEV) window.__planet = { scene, camera, renderer, earth, markers, controls };
+// Debug handle for local development only. import.meta.env exists only under Vite,
+// so the optional chaining keeps this from crashing on GitHub Pages.
+if (import.meta.env?.DEV) window.__planet = { scene, camera, renderer, earth, markers, controls };
 
 // ============================================================================
 // UI: tooltip and info panel
@@ -82,7 +90,7 @@ function showPanel(e) {
         <div class="pop">${formatPopulation(e.population)}</div>
         <div class="bar"><span style="width:${Math.max(0.6, Math.min(100, e.share * 100 * 5.5))}%"></span></div>
         <div class="meta">${share} · ${Math.abs(e.lat).toFixed(1)}°${e.lat >= 0 ? 'N' : 'S'}, ${Math.abs(e.lng).toFixed(1)}°${e.lng >= 0 ? 'E' : 'W'}</div>
-        <div class="close">Click anywhere on the globe or press Esc to close</div>`;
+        <div class="close">Tap empty space to close</div>`;
     panel.classList.add('visible');
     hint.classList.remove('visible');
 }
@@ -108,8 +116,14 @@ canvas.addEventListener('pointerup', (ev) => {
     if (!downAt) return;
     const moved = Math.hypot(ev.clientX - downAt.x, ev.clientY - downAt.y);
     downAt = null;
-    if (moved > 5) return; // that was a drag, not a click
-    if (hovered >= 0) select(hovered);
+    if (moved > 8) return; // that was a drag, not a click
+    // Touch screens have no hover, so pick right at the tap, with a
+    // finger-sized hit radius.
+    const isTouch = ev.pointerType !== 'mouse';
+    const hit = isTouch
+        ? markers.pick({ x: ev.clientX, y: ev.clientY, inside: true }, camera, viewport, 26)
+        : hovered;
+    if (hit >= 0) select(hit);
     else deselect();
 });
 window.addEventListener('keydown', (ev) => {
@@ -161,7 +175,7 @@ function select(index) {
     showPanel(markers.entries[index]);
     const target = markers.worldPositionOf(index);
     // Keep roughly the current zoom, but come in closer if we're far out.
-    flyTo(target, Math.min(camera.position.length(), 3.6), 1.4);
+    flyTo(target, Math.min(camera.position.length(), fitDistance() * 0.75), 1.4);
 }
 
 function deselect() {
@@ -175,7 +189,7 @@ let entered = false;
 window.addEventListener('planet:enter', () => {
     if (entered) return;
     entered = true;
-    flyTo(new THREE.Vector3(0.15, 0.25, 1), VIEW_DISTANCE, 3.2);
+    flyTo(new THREE.Vector3(0.15, 0.25, 1), fitDistance(), 3.2);
     setTimeout(() => hint.classList.add('visible'), 3200);
     setTimeout(() => hint.classList.remove('visible'), 11000);
 });
